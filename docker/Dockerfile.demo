@@ -1,0 +1,28 @@
+# OpenVINS (ICRA 2020) replication image, layered on the upstream ROS 1 Noetic Dockerfile.
+#
+# Build (from the repository root):
+#   docker build -f Dockerfile_ros1_20_04 -t osrr/rpng__open_vins:upstream .
+#   docker build --progress=plain -f docker/Dockerfile.demo -t osrr/rpng__open_vins:demo .
+#
+# Run the headless demo (simulator + ov_eval; plus EuRoC MAV bags if a folder with <SEQ>.bag is mounted on /data):
+#   docker run --rm --cpus=3 --name osrr_openvins -e ROS_DOMAIN_ID=369 \
+#     -v <data>:/data:ro -v <out>:/out osrr/rpng__open_vins:demo
+#   (env SEQS="V1_01_easy V1_02_medium ..." selects bags; SKIP_SIM=1 skips the simulator part)
+# Prints per-run ATE/RPE from ov_eval and a final "[demo] RESULT: PASS|FAIL" line.
+ARG BASE=osrr/rpng__open_vins:upstream
+FROM ${BASE}
+SHELL ["/bin/bash", "-c"]
+ARG JOBS=3
+# copy only the catkin packages + configs so that editing docker/ does not invalidate the build layer
+COPY ov_core /catkin_ws/src/open_vins/ov_core
+COPY ov_init /catkin_ws/src/open_vins/ov_init
+COPY ov_msckf /catkin_ws/src/open_vins/ov_msckf
+COPY ov_eval /catkin_ws/src/open_vins/ov_eval
+COPY ov_data /catkin_ws/src/open_vins/ov_data
+COPY config /catkin_ws/src/open_vins/config
+RUN source /opt/ros/noetic/setup.bash && cd /catkin_ws && \
+    catkin init && catkin config --extend /opt/ros/noetic --cmake-args -DCMAKE_BUILD_TYPE=Release && \
+    catkin build -j${JOBS} -p1 --no-status
+COPY docker/run_demo.sh /run_demo.sh
+ENV ROS_MASTER_URI=http://localhost:11669 ROS_HOSTNAME=localhost
+CMD ["/bin/bash", "/run_demo.sh"]
